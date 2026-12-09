@@ -23,6 +23,38 @@ msiexec /i midasApp-desktop/build/compose/binaries/main/msi/Midas-1.0.3.msi /qn
 
 A newer MSI upgrades the installed one in place (fixed upgrade code). Uninstall from Windows Settings → Apps.
 
+### Linux Flatpak
+
+The local package uses `io.github.aurielsolaris.Midas`, matching the GitHub repository.
+Build it on Linux with JDK 21, Flatpak, and the Freedesktop runtime and SDK from Flathub.
+
+```sh
+flatpak install flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
+./flatpak/build.sh
+flatpak install --user --bundle "build/flatpak/io.github.aurielsolaris.Midas-$(flatpak --default-arch).flatpak"
+flatpak run io.github.aurielsolaris.Midas
+```
+
+The desktop entry supports opening videos from the file manager through Flatpak file forwarding.
+Midas can also browse the Videos and Downloads directories, and write clips and screenshots to
+the Midas subfolders in Videos and Pictures. Network access supports streams and subtitle search.
+The bundle uses X11 or XWayland for Compose Desktop, PulseAudio for playback, and DRI for GPU access.
+ASS subtitles use the text fallback when libass is unavailable in the runtime.
+
+For Flathub, the upstream desktop entry, icons, and MetaInfo are in this repository.
+The [desktop screenshots](flatpak/screenshots/) feature a clip from
+[Big Buck Bunny](https://peach.blender.org/about/), © 2008 Blender Foundation,
+licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+MetaInfo links to the screenshots at the GitHub release tag.
+
+Flathub requires a human-authored top-level manifest, an offline build from pinned sources
+including the Gradle dependencies, and disclosure of AI-generated material included in
+the application or packaging. The local build script, desktop entry, MetaInfo, Flatpak
+documentation, and the recent desktop playback and resize changes were AI-assisted.
+The local bundle uses a development build and is intended for testing. See the
+[Flathub submission guide](https://docs.flathub.org/docs/for-app-authors/submission) and
+[requirements](https://docs.flathub.org/docs/for-app-authors/requirements) for details.
+
 ### libass (ASS subtitles)
 
 Full ASS rendering uses libass 0.17 and its libraries (FreeType, HarfBuzz, FriBidi, Fontconfig, GLib…),

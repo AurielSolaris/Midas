@@ -20,6 +20,7 @@ import org.bytedeco.ffmpeg.avformat.AVStream
 import org.bytedeco.ffmpeg.avutil.AVBufferRef
 import org.bytedeco.ffmpeg.avutil.AVDictionary
 import org.bytedeco.ffmpeg.avutil.AVFrame
+import org.bytedeco.ffmpeg.global.avcodec.AV_CODEC_PROP_BITMAP_SUB
 import org.bytedeco.ffmpeg.global.avcodec.AVDISCARD_ALL
 import org.bytedeco.ffmpeg.global.avcodec.AVDISCARD_DEFAULT
 import org.bytedeco.ffmpeg.global.avcodec.AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX
@@ -32,6 +33,7 @@ import org.bytedeco.ffmpeg.global.avcodec.av_packet_free
 import org.bytedeco.ffmpeg.global.avcodec.av_packet_unref
 import org.bytedeco.ffmpeg.global.avcodec.avcodec_alloc_context3
 import org.bytedeco.ffmpeg.global.avcodec.avcodec_decode_subtitle2
+import org.bytedeco.ffmpeg.global.avcodec.avcodec_descriptor_get
 import org.bytedeco.ffmpeg.global.avcodec.avcodec_find_decoder
 import org.bytedeco.ffmpeg.global.avcodec.avcodec_flush_buffers
 import org.bytedeco.ffmpeg.global.avcodec.avcodec_free_context
@@ -228,7 +230,7 @@ internal class Session(
         val target = if (d != null && d > 0) seconds.coerceIn(0.0, d) else seconds.coerceAtLeast(0.0)
         stepPosition = null
         seekTarget = target
-        pendingSeek.set(SeekRequest(target, exact, audioStream))
+        pendingSeek.updateAndGet { SeekRequest(target, exact, audioStream ?: it?.audioStream) }
     }
 
     fun selectAudio(index: Int) = seek(clockNow(), exact = true, audioStream = index)
@@ -322,8 +324,8 @@ internal class Session(
             FfmpegNatives.load()
             if (!openInput()) return
             videoThread = videoStream?.let { thread("midas-video") { runVideo(it) } }
-            audioThread = thread("midas-audio") { runAudio() }
-            if (startAt > 0) seek(startAt, exact = true)
+            audioThread = audio?.let { thread("midas-audio") { runAudio() } }
+            if (startAt > 0) pendingSeek.compareAndSet(null, SeekRequest(startAt, exact = true))
             engine.onReady(this)
             demuxLoop()
         } catch (t: Throwable) {
@@ -380,7 +382,7 @@ internal class Session(
             val par = st.codecpar()
             val meta = st.metadata()
             val language = meta.string("language")
-            val title = meta.string("title")
+            val title = meta.string("title") ?: meta.string("handler_name")
             val disposition = st.disposition()
             val codec = avcodec_get_name(par.codec_id())?.getString(Charsets.UTF_8) ?: "?"
             when (par.codec_type()) {
@@ -392,21 +394,25 @@ internal class Session(
                 AVMEDIA_TYPE_AUDIO -> {
                     val ch = par.ch_layout().nb_channels()
                     val layout = when (ch) { 1 -> "Mono"; 2 -> "Stereo"; 6 -> "5.1"; 8 -> "7.1"; else -> "$ch ch" }
-                    val info = TrackInfo("$i", codec, language, title, disposition and AV_DISPOSITION_DEFAULT != 0, detail = "$layout · ${par.sample_rate() / 1000} kHz")
+                    val info = TrackInfo("$i", codec, language, title, disposition and AV_DISPOSITION_DEFAULT != 0, detail = "$layout · ${par.sample_rate() / 1000} kHz",
+                        isSupported = avcodec_find_decoder(par.codec_id())?.isNull == false)
                     audioTracks += info
-                    audioCandidates += st to info
+                    if (info.isSupported) audioCandidates += st to info
                     st.discard(AVDISCARD_ALL)
                 }
                 AVMEDIA_TYPE_SUBTITLE -> {
-                    val text = codec !in BITMAP_SUBTITLES
+                    val properties = avcodec_descriptor_get(par.codec_id())?.takeUnless { it.isNull }?.props() ?: 0
+                    val text = properties and AV_CODEC_PROP_BITMAP_SUB == 0
                     subtitles += TrackInfo(
                         "$i", codec, language, title,
                         isDefault = disposition and AV_DISPOSITION_DEFAULT != 0,
                         isForced = disposition and AV_DISPOSITION_FORCED != 0,
                         isText = text,
                     )
-                    // Text and picture subtitles both decode here; a format with no decoder in this build is dropped.
-                    if (!openSubtitleDecoder(st, subtitles.last(), bitmap = !text)) subtitles.removeAt(subtitles.lastIndex)
+                    // Keep unsupported streams visible in the track menu.
+                    if (!openSubtitleDecoder(st, subtitles.last(), bitmap = !text)) {
+                        subtitles[subtitles.lastIndex] = subtitles.last().copy(isSupported = false)
+                    }
                 }
                 else -> st.discard(AVDISCARD_ALL)
             }
@@ -434,6 +440,8 @@ internal class Session(
 
         videoStream = bestVideo
         bestVideo?.let { st ->
+            val par = st.codecpar()
+            subtitleStreams.values.forEach { it.ass?.setStorageSize(par.width(), par.height()) }
             videoTimeBase = st.time_base().toDouble()
             val rate = st.avg_frame_rate().toDouble().takeIf { it > 1 } ?: st.r_frame_rate().toDouble().takeIf { it > 1 } ?: 30.0
             frameDuration = 1.0 / rate
@@ -488,8 +496,8 @@ internal class Session(
                 }
                 // Back-pressure: wait while a queue is full, unless the other one is starving
                 // (badly interleaved files would otherwise stall both).
-                val videoWaiting = videoStream != null && videoPackets.isFull && (audioStreamIndex < 0 || audioPackets.size > 0)
-                val audioWaiting = audioStreamIndex >= 0 && audioPackets.isFull && (videoStream == null || videoPackets.size > 0)
+                val videoWaiting = videoStream != null && videoPackets.isFull && (audio == null || audioStreamIndex < 0 || audioPackets.size > 0)
+                val audioWaiting = audio != null && audioStreamIndex >= 0 && audioPackets.isFull && (videoStream == null || videoPackets.size > 0)
                 if (videoWaiting || audioWaiting) {
                     Thread.sleep(5)
                     continue
@@ -499,7 +507,7 @@ internal class Session(
                     // EOF, or a network error we can't recover from: drain what we have.
                     val s = serial.get()
                     if (videoStream != null) videoPackets.put(QueueItem.End(s))
-                    if (audioStreamIndex >= 0) audioPackets.put(QueueItem.End(s))
+                    if (audio != null && audioStreamIndex >= 0) audioPackets.put(QueueItem.End(s))
                     eof = true
                     if (ret != AVERROR_EOF) System.err.println("Midas: read stopped: ${errorText(ret)}")
                     continue
@@ -507,7 +515,7 @@ internal class Session(
                 val index = pkt.stream_index()
                 when {
                     index == videoStream?.index() -> videoPackets.put(QueueItem.Packet(serial.get(), av_packet_clone(pkt)))
-                    index == audioStreamIndex -> audioPackets.put(QueueItem.Packet(serial.get(), av_packet_clone(pkt)))
+                    audio != null && index == audioStreamIndex -> audioPackets.put(QueueItem.Packet(serial.get(), av_packet_clone(pkt)))
                     else -> subtitleStreams[index]?.let { decodeSubtitle(it, pkt) }
                 }
                 av_packet_unref(pkt)
@@ -525,8 +533,15 @@ internal class Session(
             audioStreamIndex = newAudio
             wallClock = newAudio < 0 || audio == null
         }
-        val ts = (req.target * AV_TIME_BASE).toLong()
-        val ret = av_seek_frame(ctx, -1, ts, AVSEEK_FLAG_BACKWARD)
+        // Read earlier subtitle packets on exact local seeks so a cue that began
+        // before the target can still be displayed at the new position.
+        val seekStart = if (req.exact && source is MediaSource.File && subtitleStreams.isNotEmpty()) {
+            (req.target - 10.0).coerceAtLeast(0.0)
+        } else req.target
+        var ret = av_seek_frame(ctx, -1, (seekStart * AV_TIME_BASE).toLong(), AVSEEK_FLAG_BACKWARD)
+        if (ret < 0 && seekStart != req.target) {
+            ret = av_seek_frame(ctx, -1, (req.target * AV_TIME_BASE).toLong(), AVSEEK_FLAG_BACKWARD)
+        }
         if (ret < 0) System.err.println("Midas: seek failed: ${errorText(ret)}")
         val s = serial.incrementAndGet()
         videoPackets.clear()
@@ -536,12 +551,13 @@ internal class Session(
         audioEof = false
         // Sound always starts at the target; video shows the keyframe at once (when not exact), then catches up.
         videoPackets.put(QueueItem.Flush(s, if (req.exact) req.target - frameDuration / 2 else Double.NaN))
-        audioPackets.put(QueueItem.Flush(s, req.target, reopenStream = newAudio))
+        if (audio != null) audioPackets.put(QueueItem.Flush(s, req.target, audioStream = audioStreamIndex))
         wallBase = req.target
         wallAnchorNanos = System.nanoTime()
         if (wallClock) {
             wallClock = audioStreamIndex < 0 || audio == null
         }
+        if (newAudio != null) engine.onAudioSelected(this, audioStreamIndex.takeIf { it >= 0 }?.toString())
     }
 
     private fun isFinished(): Boolean {
@@ -560,7 +576,7 @@ internal class Session(
     // Subtitles (on the demux thread)
     // =============================================================================================
 
-    /** False when this build has no decoder for the format (the track is then left out). */
+    /** False when this build cannot open a decoder for the stream. */
     private fun openSubtitleDecoder(st: AVStream, info: TrackInfo, bitmap: Boolean): Boolean {
         val codec = avcodec_find_decoder(st.codecpar().codec_id())
         if (codec == null || codec.isNull) {
@@ -576,9 +592,7 @@ internal class Session(
             return false
         }
         val header = ctx.subtitle_header()?.takeIf { !it.isNull }?.getString(Charsets.UTF_8).orEmpty()
-        val ass = if (info.codec == "ass" || info.codec == "ssa") assLibrary()?.newTrack(extradataOf(st))?.also { r ->
-            videoStream?.codecpar()?.let { r.setStorageSize(it.width(), it.height()) }
-        } else null
+        val ass = if (info.codec == "ass" || info.codec == "ssa") assLibrary()?.newTrack(extradataOf(st)) else null
         subtitleStreams[st.index()] = SubtitleStream(
             info.id, ctx, st.time_base().toDouble(), info.label, Languages.normalize(info.language),
             SubtitleParser.assTopStyles(header), bitmap, ass,
@@ -715,8 +729,8 @@ internal class Session(
                 if (key !in s.cues) {
                     s.cues[key] = cue
                     s.dirty = true
-                    if (cue.bitmap != null && knownEnd == null) s.open += key
                 }
+                if (cue.bitmap != null && knownEnd == null && key !in s.open) s.open += key
             }
         } finally {
             avsubtitle_free(sub)
@@ -841,7 +855,10 @@ internal class Session(
             val stride = out.linesize(0)
             val pixels = takeBuffer(stride * h)
             out.data(0).get(pixels, 0, pixels.size)
-            val sar = input.sample_aspect_ratio().toDouble().takeIf { it > 0 } ?: 1.0
+            val sar = src.sample_aspect_ratio().toDouble().takeIf { it > 0 }
+                ?: st.sample_aspect_ratio().toDouble().takeIf { it > 0 }
+                ?: st.codecpar().sample_aspect_ratio().toDouble().takeIf { it > 0 }
+                ?: 1.0
             val vf = VideoFrame(w, h, stride, pixels, pts, sar)
 
             // Wait for room: a few frames ahead is plenty.
@@ -1010,6 +1027,7 @@ internal class Session(
     private fun runAudio() {
         val out = audio ?: return
         var decoder: AudioDecoder? = null
+        var decoderStream = -1
         val frame = av_frame_alloc()
         val filtered = av_frame_alloc()
         var discardBefore = Double.NaN
@@ -1019,6 +1037,7 @@ internal class Session(
         var segmentPts = Double.NaN
 
         fun openDecoder(index: Int) {
+            decoderStream = index
             decoder?.close()
             decoder = if (index >= 0) runCatching { AudioDecoder(index) }
                 .onFailure { System.err.println("Midas: ${it.message}") }
@@ -1097,7 +1116,7 @@ internal class Session(
                 when (item) {
                     is QueueItem.Flush -> {
                         mySerial = item.serial
-                        item.reopenStream?.let { openDecoder(it) }
+                        item.audioStream?.let { if (it != decoderStream) openDecoder(it) }
                         decoder?.let {
                             avcodec_flush_buffers(it.ctx)
                             it.freeGraph()
@@ -1134,7 +1153,6 @@ internal class Session(
     }
 
     companion object {
-        private val BITMAP_SUBTITLES = setOf("hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub", "dvb_teletext")
 
         private fun preferredDeviceType(): Int {
             val os = System.getProperty("os.name").lowercase()

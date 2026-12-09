@@ -11,8 +11,8 @@ android {
         applicationId = "app.auriel.midas"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "alpha-0.2"
+        versionCode = 4
+        versionName = "alpha-0.3"
     }
     buildFeatures { compose = true }
 }

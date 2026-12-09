@@ -136,9 +136,11 @@ class PlayerItem(
 private sealed interface SubChoice {
     val key: String
     val label: String
+    val isSupported: Boolean get() = true
 
     data class Embedded(val info: TrackInfo) : SubChoice {
         override val key get() = "e:${info.id}"
+        override val isSupported get() = info.isSupported
         override val label get() = info.label + if (info.isForced) " · Forced" else ""
     }
 
@@ -310,6 +312,7 @@ private fun PlayerContent(
     DisposableEffect(assRenderer) { onDispose { assRenderer?.close() } }
 
     fun selectSub(choice: SubChoice?, announce: Boolean = true) {
+        autoPicked = true
         activeKey = choice?.key
         if (choice != null) lastActiveKey = choice.key
         engine.selectSubtitle((choice as? SubChoice.Embedded)?.info?.id)
@@ -318,11 +321,10 @@ private fun PlayerContent(
 
     // Language preferences pick a track once the file's tracks are known (e.g. Japanese audio → English subs).
     LaunchedEffect(item.key, tracks, selectedAudio) {
-        if (autoPicked || state != PlaybackState.Ready && tracks == MediaTracks()) return@LaunchedEffect
-        if (tracks == MediaTracks()) return@LaunchedEffect
+        if (autoPicked || tracks == MediaTracks()) return@LaunchedEffect
         autoPicked = true
         val audioLang = tracks.audio.firstOrNull { it.id == selectedAudio }?.language
-        autoPickSubtitle(choices, audioLang, prefs)?.let { selectSub(it, announce = false) }
+        autoPickSubtitle(choices.filter { it.isSupported }, audioLang, prefs)?.let { selectSub(it, announce = false) }
     }
 
     fun addTrack(track: SubtitleTrack) {
@@ -377,17 +379,19 @@ private fun PlayerContent(
     var fill by remember { mutableStateOf(false) }
 
     fun toggleSubtitles() {
+        val available = choices.filter { it.isSupported }
         if (active != null) selectSub(null)
-        else (choices.firstOrNull { it.key == lastActiveKey } ?: choices.firstOrNull())?.let { selectSub(it) }
+        else (available.firstOrNull { it.key == lastActiveKey } ?: available.firstOrNull())?.let { selectSub(it) }
             ?: run { showFinder = true }
     }
     fun cycleSubtitles() {
-        if (choices.isEmpty()) { flash("No subtitle tracks"); return }
-        val i = choices.indexOfFirst { it.key == activeKey }
-        selectSub(if (i + 1 >= choices.size) null else choices[i + 1])
+        val available = choices.filter { it.isSupported }
+        if (available.isEmpty()) { flash("No playable subtitle tracks"); return }
+        val i = available.indexOfFirst { it.key == activeKey }
+        selectSub(available.getOrNull(i + 1))
     }
     fun cycleAudio() {
-        val audio = tracks.audio
+        val audio = tracks.audio.filter { it.isSupported }
         if (audio.size < 2) { flash(if (audio.isEmpty()) "No audio" else "Only one audio track"); return }
         val i = audio.indexOfFirst { it.id == selectedAudio }
         val next = audio[(i + 1) % audio.size]
@@ -641,6 +645,28 @@ private fun PlayerContent(
                             Text("Export clip (E)")
                         }
                     }
+                    AudioMenu(
+                        tracks = tracks.audio,
+                        selected = selectedAudio,
+                        delaySeconds = audioDelay,
+                        onSelect = { engine.selectAudio(it.id); flash("Audio: ${it.label}") },
+                        onDelay = ::setAudioDelay,
+                        onOpenChange = { menuOpen = it },
+                    )
+                    SubtitleMenu(
+                        choices = choices,
+                        active = active,
+                        delaySeconds = subtitleDelay,
+                        scale = subtitleScale,
+                        onSelect = { selectSub(it) },
+                        onDelay = { subtitleDelay = it },
+                        onScale = { subtitleScale = it; settings.update { s -> s.copy(subtitleScale = it) } },
+                        onFind = { showFinder = true },
+                        onLoadFile = pickFile,
+                        onLoadFolder = onPickSubtitleFolder,
+                        onStyle = { showStyle = true },
+                        onOpenChange = { menuOpen = it },
+                    )
                     PlayerIconButton(PlayerIcons.Camera, "Screenshot (S)", onClick = ::screenshot)
                 }
 
@@ -701,28 +727,6 @@ private fun PlayerContent(
                             loop = !loop
                             flash(if (loop) "Loop on" else "Loop off")
                         }
-                        AudioMenu(
-                            tracks = tracks.audio,
-                            selected = selectedAudio,
-                            delaySeconds = audioDelay,
-                            onSelect = { engine.selectAudio(it.id); flash("Audio: ${it.label}") },
-                            onDelay = ::setAudioDelay,
-                            onOpenChange = { menuOpen = it },
-                        )
-                        SubtitleMenu(
-                            choices = choices,
-                            active = active,
-                            delaySeconds = subtitleDelay,
-                            scale = subtitleScale,
-                            onSelect = { selectSub(it) },
-                            onDelay = { subtitleDelay = it },
-                            onScale = { subtitleScale = it; settings.update { s -> s.copy(subtitleScale = it) } },
-                            onFind = { showFinder = true },
-                            onLoadFile = pickFile,
-                            onLoadFolder = onPickSubtitleFolder,
-                            onStyle = { showStyle = true },
-                            onOpenChange = { menuOpen = it },
-                        )
                         PlayerIconButton(
                             if (fullscreen.isFullscreen) PlayerIcons.FullscreenExit else PlayerIcons.Fullscreen,
                             if (fullscreen.isFullscreen) "Exit fullscreen (F)" else "Fullscreen (F)",
@@ -910,9 +914,16 @@ private fun AudioMenu(
         DropdownMenu(expanded = open, onDismissRequest = ::close, modifier = Modifier.widthIn(min = 260.dp, max = 400.dp)) {
             Text("Audio", Modifier.padding(horizontal = Spacing.m, vertical = Spacing.xs), style = MaterialTheme.typography.labelMedium)
             if (tracks.isEmpty()) DropdownMenuItem(text = { Text("No audio") }, onClick = {}, enabled = false)
-            tracks.forEach { t ->
+            tracks.forEachIndexed { index, t ->
                 DropdownMenuItem(
-                    text = { Text(t.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    text = {
+                        Text(
+                            "${index + 1}. ${t.label}" + if (t.isDefault) " · Default" else "",
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    enabled = t.isSupported,
                     leadingIcon = { if (t.id == selected) Icon(Icons.Filled.Check, null) },
                     onClick = { onSelect(t); close() },
                 )
@@ -956,14 +967,20 @@ private fun SubtitleMenu(
                             Text(
                                 when {
                                     c is SubChoice.External -> "Loaded file"
-                                    c is SubChoice.Embedded && !c.info.isText -> "In the file · picture subtitles"
-                                    else -> "In the file"
+                                    c is SubChoice.Embedded -> buildList {
+                                        add("Embedded stream ${c.info.id}")
+                                        if (!c.info.isText) add("Picture subtitles")
+                                        if (c.info.isDefault) add("Default")
+                                        if (!c.isSupported) add("Unsupported")
+                                    }.joinToString(" · ")
+                                    else -> ""
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     },
+                    enabled = c.isSupported,
                     leadingIcon = { if (c.key == active?.key) Icon(Icons.Filled.Check, null) },
                     onClick = { onSelect(c); close() },
                 )

@@ -103,13 +103,12 @@ class FfmpegEngine : PlaybackEngine, VideoFrameSource, AssSupport {
 
     override fun selectAudio(id: String?) {
         val s = session ?: return
-        if (id == _selectedAudio.value) return
-        _selectedAudio.value = id
+        if (id != null && _tracks.value.audio.none { it.id == id && it.isSupported }) return
         s.selectAudio(id?.toIntOrNull() ?: -1)
     }
 
     override fun selectSubtitle(id: String?) {
-        _selectedSubtitle.value = id
+        if (id == null || _tracks.value.subtitle.any { it.id == id && it.isSupported }) _selectedSubtitle.value = id
     }
 
     override fun frameStep(forward: Boolean) {
@@ -168,9 +167,13 @@ class FfmpegEngine : PlaybackEngine, VideoFrameSource, AssSupport {
 
     internal fun onTracks(from: Session, tracks: MediaTracks, duration: Double?, audio: String?) {
         if (from !== session) return
-        _tracks.value = tracks
         _duration.value = duration
         _selectedAudio.value = audio
+        _tracks.value = tracks
+    }
+
+    internal fun onAudioSelected(from: Session, id: String?) {
+        if (from === session) _selectedAudio.value = id
     }
 
     internal fun onReady(from: Session) {

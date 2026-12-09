@@ -11,6 +11,7 @@ dependencies {
     implementation(project(":player-ui"))
     implementation(project(":player-ffmpeg"))
     implementation(compose.desktop.currentOs)
+    implementation(libs.jna.platform)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.ktor.client.cio)
     testImplementation(kotlin("test"))
@@ -30,8 +31,8 @@ compose.desktop {
             appResourcesRootDir.set(project.layout.projectDirectory.dir("appResources"))
             targetFormats(TargetFormat.Exe, TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb, TargetFormat.AppImage)
             packageName = "Midas"
-            // MSI versions must be numeric; the app and release version is alpha-0.2.
-            packageVersion = "1.0.6"
+            // MSI versions must be numeric; the app and release version is alpha-0.3.
+            packageVersion = "1.0.7"
             description = "Midas video player"
             vendor = "Auriel"
             modules("java.instrument", "java.management", "java.net.http", "jdk.unsupported", "jdk.httpserver", "java.naming", "java.desktop")

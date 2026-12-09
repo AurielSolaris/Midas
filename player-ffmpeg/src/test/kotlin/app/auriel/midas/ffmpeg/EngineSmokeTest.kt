@@ -82,6 +82,42 @@ class EngineSmokeTest {
         engine.close()
     }
 
+    /** MIDAS_MULTITRACK_FILE is a 16:9 MKV with two audio and two subtitle streams. */
+    @Test
+    fun switchesEmbeddedTracksAfterResumingInsideACue() {
+        val path = System.getenv("MIDAS_MULTITRACK_FILE") ?: return
+        FfmpegEngine().use { engine ->
+            engine.decoding = app.auriel.midas.data.CodecMode.Software
+            engine.open(MediaSource.File(path), startAt = 8.0)
+            assertTrue(waitFor(10_000) {
+                engine.state.value == PlaybackState.Ready && engine.currentFrame() != null
+            })
+            val tracks = engine.tracks.value
+            assertEquals(listOf("eng", "jpn"), tracks.audio.map { it.language })
+            assertEquals(listOf("eng", "jpn"), tracks.subtitle.map { it.language })
+            assertTrue(abs(assertNotNull(engine.currentFrame()).displayAspect - 16.0 / 9) < 0.001)
+
+            for (track in tracks.subtitle) {
+                engine.selectSubtitle(track.id)
+                assertEquals(track.id, engine.selectedSubtitle.value)
+                assertTrue(waitFor(5_000) {
+                    engine.currentFrame()
+                    engine.embeddedSubtitles.value[track.id]?.activeAt(8.0)?.isNotEmpty() == true
+                }, "missing cue from ${track.label} at the resume position")
+            }
+            engine.selectSubtitle(null)
+            assertEquals(null, engine.selectedSubtitle.value)
+
+            val secondAudio = tracks.audio.last().id
+            engine.selectAudio(secondAudio)
+            engine.seek(8.5, exact = true)
+            assertTrue(waitFor(5_000) {
+                val frame = engine.currentFrame()
+                engine.selectedAudio.value == secondAudio && frame != null && abs(frame.pts - 8.5) < 0.1
+            })
+        }
+    }
+
     @Test
     fun decodesInSoftwareToo() {
         val path = System.getenv("MIDAS_TEST_FILE") ?: return

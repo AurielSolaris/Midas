@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.font.FontFamily
@@ -122,7 +123,8 @@ actual fun VideoSurface(
     overlayImages.keys.filter { it !in live }.forEach { overlayImages.remove(it)?.close() }
     DisposableEffect(Unit) { onDispose { overlayImages.values.forEach { it.close() }; overlayImages.clear() } }
 
-    Canvas(modifier) {
+    Canvas(modifier.clipToBounds()) {
+        if (size.width <= 0 || size.height <= 0) return@Canvas
         val current = shown
         val aspect = current?.frame?.displayAspect?.toFloat()
             ?: images.firstOrNull()?.first?.let { it.canvasWidth.toFloat() / it.canvasHeight }

@@ -23,7 +23,7 @@ interface PlaybackEngine : AutoCloseable {
     val selectedSubtitle: StateFlow<String?>
 
     /**
-     * Cues of the embedded text subtitle tracks, keyed by track id. They fill in as the file is read,
+     * Cues of the embedded subtitle tracks, keyed by track id. They fill in as the file is read,
      * which is always ahead of playback.
      */
     val embeddedSubtitles: StateFlow<Map<String, SubtitleTrack>>
@@ -143,10 +143,11 @@ data class TrackInfo(
     val title: String?,
     val isDefault: Boolean = false,
     val isForced: Boolean = false,
-    /** Subtitles only: false for bitmap formats (PGS, VobSub), which can't be shown yet. */
+    /** Subtitles only: false for bitmap formats such as PGS and VobSub. */
     val isText: Boolean = true,
     /** Video: "1920×1080", audio: "5.1 · 48 kHz". */
     val detail: String? = null,
+    val isSupported: Boolean = true,
 ) {
     /** "English · Signs & Songs · ASS", for menus. */
     val label: String

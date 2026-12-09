@@ -5,7 +5,7 @@ import java.io.File
 
 object AppInfo {
     const val NAME = "Midas"
-    const val VERSION = "alpha-0.2"
+    const val VERSION = "alpha-0.3"
 }
 
 enum class OperatingSystem {

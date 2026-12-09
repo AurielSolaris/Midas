@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.aurielsolaris.Midas</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-2.0-only</project_license>
+  <name>Midas</name>
+  <summary>Play videos with multiple audio and subtitle tracks</summary>
+  <developer id="io.github.aurielsolaris">
+    <name>AurielSolaris</name>
+  </developer>
+  <description>
+    <p>Midas plays local videos and network streams. Switch between embedded audio and subtitles during playback, or load a subtitle file alongside the video.</p>
+    <p>Organize videos into playlists, resume where you left off, and adjust playback speed and subtitle appearance.</p>
+  </description>
+  <launchable type="desktop-id">io.github.aurielsolaris.Midas.desktop</launchable>
+  <url type="homepage">https://github.com/AurielSolaris/Midas</url>
+  <url type="vcs-browser">https://github.com/AurielSolaris/Midas</url>
+  <url type="bugtracker">https://github.com/AurielSolaris/Midas/issues</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/AurielSolaris/Midas/alpha-0.3/flatpak/screenshots/playback.png</image>
+      <caption>Video playback and controls</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/AurielSolaris/Midas/alpha-0.3/flatpak/screenshots/library.png</image>
+      <caption>Saved playlists and recent videos</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/AurielSolaris/Midas/alpha-0.3/flatpak/screenshots/subtitles.png</image>
+      <caption>Embedded subtitle tracks during playback</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/AurielSolaris/Midas/alpha-0.3/flatpak/screenshots/settings.png</image>
+      <caption>Theme and playback settings</caption>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="alpha-0.3" date="2026-12-09" type="development">
+      <description>
+        <p>Switch embedded audio and subtitle tracks from the playback bar. The Linux build adds Flatpak packaging and fixes window rendering on Umbriel.</p>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

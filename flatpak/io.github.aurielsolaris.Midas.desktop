@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Midas
+GenericName=Video Player
+Comment=Play local videos and network streams
+Exec=midas %F
+Icon=io.github.aurielsolaris.Midas
+Terminal=false
+Categories=AudioVideo;Video;Player;
+MimeType=video/x-matroska;video/mp4;video/x-m4v;video/webm;video/quicktime;video/mp2t;video/x-ms-wmv;video/x-msvideo;video/ogg;
+Keywords=Video;Media;Player;Subtitles;

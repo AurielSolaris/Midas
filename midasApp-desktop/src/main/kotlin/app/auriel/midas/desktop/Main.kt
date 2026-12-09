@@ -23,6 +23,7 @@ import app.auriel.midas.ui.FullscreenController
 import app.auriel.midas.ui.LocalFullscreen
 import app.auriel.midas.ui.theme.AppTheme
 import app.auriel.midas.ui.theme.MidasTheme
+import com.sun.jna.platform.linux.LibC
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
@@ -44,6 +45,12 @@ import javax.swing.UIManager
  */
 fun main(args: Array<String>) {
     if (SingleInstance.forwardToRunning(args.toList())) return
+    // AWT must recognize Umbriel as non-reparenting to accept XWayland resize events.
+    if (OperatingSystem.current == OperatingSystem.Linux &&
+        System.getenv("XDG_CURRENT_DESKTOP")?.split(':')?.any { it.equals("Umbriel", ignoreCase = true) } == true
+    ) {
+        LibC.INSTANCE.setenv("_JAVA_AWT_WM_NONREPARENTING", "1", 0)
+    }
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
     // Unpack FFmpeg's natives while the window opens.
     Thread({ FfmpegEngine.preload() }, "midas-preload").apply { isDaemon = true; start() }

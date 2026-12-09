@@ -43,7 +43,7 @@ internal sealed class QueueItem(val serial: Int) {
     class Packet(serial: Int, val packet: AVPacket) : QueueItem(serial)
 
     /** Start of a new segment after a seek: decoders flush, and skip output before [discardBefore]. */
-    class Flush(serial: Int, val discardBefore: Double, val reopenStream: Int? = null) : QueueItem(serial)
+    class Flush(serial: Int, val discardBefore: Double, val audioStream: Int? = null) : QueueItem(serial)
 
     class End(serial: Int) : QueueItem(serial)
 }
