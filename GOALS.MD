@@ -4,8 +4,8 @@ Midas is a separate desktop + Android video player built from Stash's player, wi
 It plays any codec and container, including the subtitle and audio tracks inside a file, and works as
 the system's default player. Stash keeps its own built-in player, built from the same shared code.
 
-Status: the standalone desktop app and an initial Android MVP are implemented; Android device
-validation and Stash integration remain. See [README.md](README.md) for current features. Items marked
+The standalone desktop app, Linux Flatpak packaging, and initial Android player are implemented.
+Android device validation, Flathub submission, and Stash integration remain. See [README.md](README.md) for current features. Items marked
 **verify** are assumptions to check before relying on them.
 
 ---
@@ -25,8 +25,9 @@ validation and Stash integration remain. See [README.md](README.md) for current 
 | | Decided | Notes |
 |---|---|---|
 | Name | **Midas** | Window title, launcher label, installer, config folder (`%APPDATA%\Midas`, `~/.config/midas`) |
-| App id | **`app.auriel.midas`** | Android applicationId, macOS bundle id. **Can't change once published on Google Play.** |
-| Version | 0.1.0 | Separate from Stash's version |
+| Android and macOS ID | **`app.auriel.midas`** | Android application ID and macOS bundle ID |
+| Flatpak ID | **`io.github.aurielsolaris.Midas`** | GitHub-based Flatpak ID |
+| Current prerelease | alpha-0.3 | Separate from Stash's version |
 | Distribution | **Google Play + GitHub releases** | See "Distribution" below |
 | Stash | **Keeps its built-in player** | Shared modules. Stash also gets an "Open in Midas" action |
 

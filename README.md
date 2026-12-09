@@ -1,16 +1,40 @@
 # Midas
 
-The project includes the [GPLv2 licence](LICENSE). Third-party distribution notices and source information still need to be completed.
+Midas plays local videos and network streams on desktop and Android. It uses FFmpeg on
+desktop and Media3 on Android, with shared playback controls and library features.
+See [releases](https://github.com/AurielSolaris/Midas/releases) for builds and
+[GOALS.MD](GOALS.MD) for the roadmap.
 
-A video player with an FFmpeg desktop engine and an initial Media3 Android app. The desktop player
-supports embedded tracks and GPU decoding. The roadmap is in [GOALS.MD](GOALS.MD).
+![Midas playing Big Buck Bunny](flatpak/screenshots/playback.png)
+
+| Library | Subtitle tracks | Settings |
+| --- | --- | --- |
+| ![Saved playlists and recent videos](flatpak/screenshots/library.png) | ![Embedded subtitle track menu](flatpak/screenshots/subtitles.png) | ![Theme and playback settings](flatpak/screenshots/settings.png) |
+
+Screenshots feature [Big Buck Bunny](https://peach.blender.org/about/), © 2008 Blender
+Foundation, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+
+## Capabilities
+
+| Feature | Desktop | Android |
+| --- | --- | --- |
+| Library | Local folders, playlists, thumbnails, recents, and resume positions | Saved folders, playlists, recents, and resume positions |
+| Tracks | Embedded audio and text or picture subtitles. The top bar shows track metadata and supports switching during playback. | Embedded audio and subtitles supported by Media3, with the shared track menus |
+| Subtitles | Sidecar files, online search, custom text styling, and full ASS styling with libass | External subtitle loading and device-supported embedded subtitles |
+| Playback tools | Chapter navigation, frame stepping, A–B loops, screenshots, clip export, and hardware decoding with software fallback | Playback and seek controls, speed, and optional autoplay |
+| Links | HTTP(S) with optional headers and YouTube with yt-dlp and Node.js | HTTP(S) with optional headers and public MEGA file links |
+| Distribution | Linux Flatpak and Windows desktop packaging | APK |
+
+The Linux desktop also resizes correctly on Umbriel under XWayland. The repository includes
+the [GPLv2 license](LICENSE). Third-party distribution notices and source information are
+still being completed.
 
 ## Run
 
 ```
 run_midas.bat --dev              build and run from source
 run_midas.bat --dev "D:\Anime\Show\05.mkv"
-gradlew :midasApp-desktop:run
+./gradlew :midasApp-desktop:run
 gradlew :midasApp-desktop:packageMsi    Windows installer -> midasApp-desktop/build/compose/binaries/main/msi/
 gradlew :midasApp-android:assembleDebug Android debug APK -> midasApp-android/build/outputs/apk/debug/
 ```
@@ -41,11 +65,8 @@ the Midas subfolders in Videos and Pictures. Network access supports streams and
 The bundle uses X11 or XWayland for Compose Desktop, PulseAudio for playback, and DRI for GPU access.
 ASS subtitles use the text fallback when libass is unavailable in the runtime.
 
-For Flathub, the upstream desktop entry, icons, and MetaInfo are in this repository.
-The [desktop screenshots](flatpak/screenshots/) feature a clip from
-[Big Buck Bunny](https://peach.blender.org/about/), © 2008 Blender Foundation,
-licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-MetaInfo links to the screenshots at the GitHub release tag.
+The desktop entry, icons, and MetaInfo are in this repository. MetaInfo links to the
+screenshots at the GitHub prerelease tag.
 
 Flathub requires a human-authored top-level manifest, an offline build from pinned sources
 including the Gradle dependencies, and disclosure of AI-generated material included in
@@ -70,7 +91,7 @@ Without libass, ASS subtitles still show, as plain text in your subtitle style.
 
 ### Android MVP
 
-Build the debug APK with Android SDK platform 37 installed and `ANDROID_HOME` set to the SDK path,
+Build the debug APK with Android SDK Platform 37.0 installed and `ANDROID_HOME` set to the SDK path,
 or configure the SDK in Android Studio. Install the generated APK on a device or emulator with
 `adb install -r midasApp-android/build/outputs/apk/debug/midasApp-android-debug.apk`.
 
@@ -101,8 +122,8 @@ background and keeps the original link in the recent list, so reopening it resol
 The player settings button groups **Playback speed** and **Resolution**; local files play at their
 original resolution.
 
-YouTube playback requires `yt-dlp` and a supported JavaScript runtime such as Node.js or Deno on
-`PATH`. They are not bundled with the installer. For example, with Python installed:
+YouTube playback requires `yt-dlp` and Node.js on `PATH`. On Flatpak, both tools need
+to be available inside the sandbox. For example, with Python installed:
 
 ```
 python -m pip install -U yt-dlp
@@ -141,14 +162,15 @@ C subtitles on/off · V next subtitle track · T next audio track · Z/X subtitl
 −/= subtitle size · [ ] speed · , . frame step · S screenshot (Pictures\Midas) · A A–B loop · E export clip · W fill/fit ·
 0–9 jump · N/P next/previous file · Home/End · Esc close.
 
-## What works
+## Desktop playback details
 
 - Plays from files, folders (choose a video from a naturally sorted list; the next one auto-plays after a 5 s countdown) and HTTP(S) URLs with headers.
-- YouTube watch links use an installed `yt-dlp` on PATH and a supported JavaScript runtime (Node.js or Deno). Playback settings offer the combined audio/video resolutions YouTube makes available; these can be lower than YouTube's highest separate video streams.
+- YouTube watch links use `yt-dlp` and Node.js on `PATH`. Playback settings offer the combined audio/video resolutions YouTube makes available; these can be lower than YouTube's highest separate video streams.
 - Save folders in the library, or create named playlists and add videos individually. Folder lists refresh from disk; playlists retain their selected files. Local videos show cached thumbnails in lists and recent items.
-- Embedded audio tracks (switchable) and embedded subtitle tracks, chosen by language preference
-  (e.g. Japanese audio → English subtitles; the file's own track wins over a loose .srt):
-  text (SRT, ASS, mov_text, WebVTT…) and picture subtitles (Blu-ray PGS, DVD VobSub, DVB), drawn on the picture.
+- The top-bar audio and subtitle menus list embedded tracks with their language, title, and codec
+  when present. Switch during playback, turn subtitles off, or use language preferences for the
+  initial choice. FFmpeg supports text tracks such as SRT, ASS, mov_text and WebVTT, and picture
+  tracks such as Blu-ray PGS, DVD VobSub and DVB.
 - Subtitle files next to the video (`Show 05.en.ass`), in `Subs/` folders, or in a chosen folder matched by episode number.
 - Online subtitle search (YouTube, Jimaku, OpenSubtitles, SubDL, AniList), delay and size.
 - **Full ASS/SSA styling** through libass, for the file's own ASS tracks and loaded .ass files: the script's fonts
